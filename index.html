@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Zombie Musket Survival</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101713;color:#fff;font-family:system-ui,-apple-system,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 2px 5px #000}
+.top{display:flex;justify-content:space-between;padding:12px;gap:8px}.panel{background:#101915c9;border:1px solid #ffffff30;border-radius:12px;padding:8px 12px;font-weight:800}
+#healthbar{height:8px;width:120px;background:#4a2525;border-radius:10px;margin-top:5px;overflow:hidden}#healthfill{height:100%;width:100%;background:#65d47b}
+#center{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:25px;color:#fff9}
+#message{position:absolute;top:20%;width:100%;text-align:center;font-size:22px;font-weight:900}
+#weapon{position:absolute;right:5%;bottom:17%;width:150px;height:95px;pointer-events:none;filter:drop-shadow(0 5px 4px #000)}
+#controls{position:fixed;inset:0;pointer-events:none}
+#stick{position:absolute;left:20px;bottom:25px;width:124px;height:124px;border-radius:50%;background:#ffffff20;border:2px solid #ffffff55;pointer-events:auto}
+#nub{position:absolute;width:48px;height:48px;border-radius:50%;background:#ffffff70;left:36px;top:36px}
+.buttons{position:absolute;right:14px;bottom:20px;display:grid;grid-template-columns:repeat(2,76px);gap:9px;pointer-events:auto}
+button{border:1px solid #ffffff70;background:#17251fe8;color:white;border-radius:15px;min-height:58px;font-weight:800;font-size:13px;touch-action:none}
+button:active{background:#526c58}button:disabled{opacity:.45}
+#aim{position:absolute;right:108px;bottom:105px;width:68px;height:52px}
+#start,#over{position:fixed;inset:0;background:#07100ddd;display:flex;align-items:center;justify-content:center;padding:24px;text-align:center;z-index:5}
+.dialog{max-width:390px;background:#17231d;border:1px solid #ffffff35;border-radius:22px;padding:24px;box-shadow:0 20px 70px #000}
+.dialog h1{margin:0 0 8px;font-size:28px}.dialog p{color:#d0ddd3;line-height:1.5}
+.dialog button{width:100%;margin-top:12px;background:#8d5c2e;min-height:52px;font-size:16px}
+#over{display:none}
+#hint{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);white-space:nowrap;font-size:11px;color:#ffffffb0}
+@media(min-width:800px){#stick{width:140px;height:140px}#nub{left:42px;top:42px}.buttons{right:25px;bottom:25px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+ <div class="top">
+  <div class="panel">❤️ <span id="hp">100</span><div id="healthbar"><div id="healthfill"></div></div></div>
+  <div class="panel">ROUND <span id="round">1</span><br><small>남은 좀비: <span id="left">0</span></small></div>
+  <div class="panel">💰 <span id="money">0</span></div>
+ </div>
+ <div id="center">＋</div><div id="message"></div>
+ <div id="hint">화면을 드래그해 시점을 바꾸세요</div>
+ <svg id="weapon" viewBox="0 0 300 190" aria-hidden="true">
+  <path d="M20 95 L230 83 L270 89 L270 101 L230 108 L20 105Z" fill="#5a3822" stroke="#c69a63" stroke-width="5"/>
+  <path d="M32 91 L230 82" stroke="#d0a66e" stroke-width="5"/>
+  <path d="M55 106 L55 130 L100 130 L100 107" fill="#39251b" stroke="#b88a57" stroke-width="4"/>
+  <path d="M20 98 L270 95" stroke="#b8b8b8" stroke-width="3"/>
+  <path d="M268 95 L296 95 L268 89Z" fill="#d7e0dc"/>
+  <path d="M150 104 L145 142 L160 142 L170 105" fill="#4a2d1e"/>
+ </svg>
+</div>
+<div id="controls">
+ <div id="stick"><div id="nub"></div></div>
+ <button id="aim">조준</button>
+ <div class="buttons">
+  <button id="fire">발사</button><button id="reload">장전</button>
+  <button id="melee">총검 공격</button><button id="run">달리기</button>
+ </div>
+</div>
+<div id="start"><div class="dialog"><h1>좀비 생존: 구식 조총</h1><p>라운드마다 더 강하고 많은 좀비가 몰려옵니다.<br>조총으로 쏘고, 장전하는 동안 총검으로 버티세요.<br><br>죽으면 클리어한 라운드 × 10 코인을 받습니다.</p><button id="begin">게임 시작</button></div></div>
+<div id="over"><div class="dialog"><h1>GAME OVER</h1><p id="result"></p><button id="again">다시 도전</button></div></div>
+<script>
+/* Keep the start overlay responsive even if the 3D library is still loading. */
+document.getElementById('begin').addEventListener('click', function () {
+  document.getElementById('start').style.display = 'none';
+});
+</script>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x87928a);scene.fog=new THREE.Fog(0x87928a,22,75);
+const camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,120);camera.position.set(0,1.7,6);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;document.querySelector('#game').appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdce8db,0x3a3026,2));const sun=new THREE.DirectionalLight(0xffe0b3,2.2);sun.position.set(-8,15,8);sun.castShadow=true;scene.add(sun);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(150,150),new THREE.MeshStandardMaterial({color:0x4d5948,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-.06;ground.receiveShadow=true;scene.add(ground);
+const grid=new THREE.GridHelper(150,75,0x59664f,0x59664f);grid.position.y=-.045;scene.add(grid);
+for(let i=0;i<35;i++){let x=(Math.random()-.5)*65,z=(Math.random()-.5)*65;if(Math.hypot(x,z)<10)continue;let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.18,.28,2.2,6),new THREE.MeshStandardMaterial({color:0x493525}));trunk.position.set(x,1.1,z);scene.add(trunk);let crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.25,1),new THREE.MeshStandardMaterial({color:0x344b36}));crown.position.set(x,2.8,z);scene.add(crown);}
+let player={hp:100,money:0,round:1,cleared:0,ammo:1,reloading:false,dead:false,aim:false,run:false};let zombies=[],spawned=0,total=0,spawnClock=0,roundDelay=0,meleeReady=true;
+const $=s=>document.querySelector(s);function ui(){ $('#hp').textContent=Math.max(0,Math.ceil(player.hp));$('#healthfill').style.width=Math.max(0,player.hp)+'%';$('#round').textContent=player.round;$('#left').textContent=zombies.length+(total-spawned);$('#money').textContent=player.money;$('#reload').textContent=player.reloading?'장전 중…':player.ammo?'장전됨':'장전';$('#fire').disabled=player.ammo===0||player.reloading||player.dead;}
+function zombie(){
+ const a=Math.random()*Math.PI*2,r=18+Math.random()*9;const g=new THREE.Group();const skin=new THREE.MeshStandardMaterial({color:0x71866a,roughness:1});const cloth=new THREE.MeshStandardMaterial({color:0x39443b});const head=new THREE.Mesh(new THREE.SphereGeometry(.34,10,8),skin);head.position.y=1.65;g.add(head);const body=new THREE.Mesh(new THREE.BoxGeometry(.72,.9,.4),cloth);body.position.y=.95;g.add(body);
+ for(let side of [-1,1]){let arm=new THREE.Mesh(new THREE.BoxGeometry(.2,.85,.2),skin);arm.position.set(side*.48,1.05,.03);arm.rotation.z=side*.22;g.add(arm);let leg=new THREE.Mesh(new THREE.BoxGeometry(.24,.75,.25),cloth);leg.position.set(side*.2,.35,0);g.add(leg);}
+ g.position.set(camera.position.x+Math.cos(a)*r,0,camera.position.z+Math.sin(a)*r);g.userData={hp:35+player.round*13,speed:1.05+player.round*.055,damage:7+player.round*1.4,attack:0};scene.add(g);zombies.push(g);
+}
+function startRound(){total=5+(player.round-1)*3;spawned=0;spawnClock=0;$('#message').textContent='ROUND '+player.round;setTimeout(()=>$('#message').textContent='',1400);ui();}
+function kill(z){scene.remove(z);zombies=zombies.filter(v=>v!==z);if(spawned===total&&zombies.length===0&&!player.dead){player.cleared=player.round;roundDelay=2.5;$('#message').textContent='ROUND CLEAR';}}
+function die(){if(player.dead)return;player.dead=true;player.money+=player.cleared*10;$('#result').innerHTML=`클리어 라운드: ${player.cleared}<br>획득 코인: +${player.cleared*10}<br>보유 코인: ${player.money}`;$('#over').style.display='flex';}
+function shoot(){if(player.dead||player.reloading||player.ammo<1)return;player.ammo=0;const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),camera);let hits=ray.intersectObjects(zombies,true);if(hits.length&&hits[0].distance<32){let z=hits[0].object;while(z.parent&&!zombies.includes(z))z=z.parent;if(zombies.includes(z)){z.userData.hp-=100;if(z.userData.hp<=0)kill(z);else z.scale.multiplyScalar(.96);}}camera.rotation.z+=.008;setTimeout(()=>camera.rotation.z=0,70);ui();}
+function reload(){if(player.dead||player.reloading||player.ammo===1)return;player.reloading=true;ui();setTimeout(()=>{if(!player.dead){player.ammo=1;player.reloading=false;ui();}},2800);}
+function melee(){if(player.dead||!meleeReady)return;meleeReady=false;setTimeout(()=>meleeReady=true,650);let target=null,best=3.1;for(let z of zombies){let d=z.position.distanceTo(camera.position);let dir=new THREE.Vector3();camera.getWorldDirection(dir);let to=z.position.clone().sub(camera.position).normalize();if(d<best&&dir.dot(to)>.25){best=d;target=z;}}if(target){target.userData.hp-=55;if(target.userData.hp<=0)kill(target);}ui();}
+let keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')shoot();if(e.code==='KeyR')reload();if(e.code==='KeyF')melee();});addEventListener('keyup',e=>keys[e.code]=false);
+let yaw=0,pitch=0,dragging=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){dragging=true;lastX=e.clientX;lastY=e.clientY;renderer.domElement.setPointerCapture(e.pointerId);}});
+renderer.domElement.addEventListener('pointermove',e=>{if(dragging){yaw-=(e.clientX-lastX)*.004;pitch-=(e.clientY-lastY)*.004;pitch=Math.max(-1.25,Math.min(1.25,pitch));lastX=e.clientX;lastY=e.clientY;camera.rotation.set(pitch,yaw,0,'YXZ');}});
+renderer.domElement.addEventListener('pointerup',()=>dragging=false);
+let lookTouch=null;renderer.domElement.addEventListener('touchstart',e=>{for(const t of e.changedTouches)if(t.clientX>innerWidth*.35){lookTouch={id:t.identifier,x:t.clientX,y:t.clientY};break;}},{passive:false});
+renderer.domElement.addEventListener('touchmove',e=>{if(!lookTouch)return;for(const t of e.changedTouches)if(t.identifier===lookTouch.id){yaw-=(t.clientX-lookTouch.x)*.006;pitch-=(t.clientY-lookTouch.y)*.006;pitch=Math.max(-1.2,Math.min(1.2,pitch));camera.rotation.set(pitch,yaw,0,'YXZ');lookTouch.x=t.clientX;lookTouch.y=t.clientY;}},{passive:false});
+renderer.domElement.addEventListener('touchend',e=>{for(const t of e.changedTouches)if(lookTouch&&t.identifier===lookTouch.id)lookTouch=null;});
+let stick={x:0,y:0};const stickEl=$('#stick'),nub=$('#nub');function stickMove(e){let r=stickEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),max=43;if(len>max){dx=dx/len*max;dy=dy/len*max;}stick.x=dx/max;stick.y=dy/max;nub.style.transform=`translate(${dx}px,${dy}px)`;}
+stickEl.addEventListener('pointerdown',e=>{stickEl.setPointerCapture(e.pointerId);stickMove(e)});stickEl.addEventListener('pointermove',e=>{if(e.buttons)stickMove(e)});stickEl.addEventListener('pointerup',()=>{stick.x=stick.y=0;nub.style.transform=''});
+$('#fire').onclick=shoot;$('#reload').onclick=reload;$('#melee').onclick=melee;$('#run').onpointerdown=()=>player.run=true;$('#run').onpointerup=()=>player.run=false;$('#aim').onclick=()=>{player.aim=!player.aim;camera.fov=player.aim?43:72;camera.updateProjectionMatrix();$('#aim').style.background=player.aim?'#8d5c2e':'#17251fe8';};
+function reset(){player.hp=100;player.round=1;player.cleared=0;player.ammo=1;player.reloading=false;player.dead=false;for(let z of zombies)scene.remove(z);zombies=[];camera.position.set(0,1.7,6);yaw=0;pitch=0;camera.rotation.set(0,0,0);$('#over').style.display='none';startRound();ui();}
+$('#begin').onclick=()=>{$('#start').style.display='none';startRound();};$('#again').onclick=reset;
+let prev=performance.now();function loop(now){requestAnimationFrame(loop);let dt=Math.min((now-prev)/1000,.05);prev=now;if(!player.dead&&$('#start').style.display==='none'){
+ let forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));let move=new THREE.Vector3();move.addScaledVector(forward,-stick.y-(keys.KeyW?1:0)+(keys.KeyS?1:0));move.addScaledVector(right,stick.x+(keys.KeyD?1:0)-(keys.KeyA?1:0));if(move.lengthSq()>0){move.normalize();camera.position.addScaledVector(move,dt*(player.run?7:4.2));}
+ spawnClock+=dt;if(spawned<total&&spawnClock>.85){zombie();spawned++;spawnClock=0;ui();}
+ for(let z of [...zombies]){let dx=camera.position.x-z.position.x,dz=camera.position.z-z.position.z,d=Math.hypot(dx,dz);if(d>1.15){z.position.x+=dx/d*z.userData.speed*dt;z.position.z+=dz/d*z.userData.speed*dt;z.rotation.y=Math.atan2(dx,dz);}else{z.userData.attack-=dt;if(z.userData.attack<=0){player.hp-=z.userData.damage;z.userData.attack=.85;ui();if(player.hp<=0)die();}}}
+ if(roundDelay>0){roundDelay-=dt;if(roundDelay<=0){player.round++;startRound();}}
+ }
+ renderer.render(scene,camera);}
+requestAnimationFrame(loop);addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+ui();
+</script>
+</body></html>
